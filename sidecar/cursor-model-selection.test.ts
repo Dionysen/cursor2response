@@ -86,6 +86,35 @@ describe("applyCursorModelSelection", () => {
     ).id).toBe("claude-opus-5[effort=high]");
   });
 
+  test("maps body effort onto GPT catalog reasoning parameter", () => {
+    expect(applyCursorModelSelection(
+      "gpt-5.6-sol",
+      { reasoning: { effort: "high" } },
+      new Set(["reasoning", "fast"])
+    ).id).toBe("gpt-5.6-sol[reasoning=high]");
+  });
+
+  test("maps thinking-off onto GPT reasoning=none", () => {
+    expect(applyCursorModelSelection(
+      "gpt-5.6-sol",
+      { reasoning: { effort: "none" } },
+      new Set(["reasoning", "fast"])
+    ).id).toBe("gpt-5.6-sol[reasoning=none]");
+  });
+
+  test("maps body effort onto boolean thinking parameter", () => {
+    expect(applyCursorModelSelection(
+      "claude-opus-4-5",
+      { reasoning: { effort: "high" } },
+      new Set(["thinking"])
+    ).id).toBe("claude-opus-4-5[thinking=true]");
+    expect(applyCursorModelSelection(
+      "claude-opus-4-5",
+      { reasoning: { effort: "none" } },
+      new Set(["thinking"])
+    ).id).toBe("claude-opus-4-5[thinking=false]");
+  });
+
   test("preserves Grok 4.7 catalog parameter names and explicit context selection", () => {
     const parameters = new Set(["reasoning_effort", "context", "fast"]);
     expect(applyCursorModelSelection("grok-4.7", {

@@ -6953,7 +6953,7 @@ describe("Cursor SDK local-agent bridge", () => {
     });
     expect(localAgentSendOptions({
       ...input,
-      model: "claude-opus-4-8[context=1m,reasoning_effort=high,fast=false]"
+      model: "claude-opus-4-8[context=1m,effort=high,fast=false]"
     }).model).toEqual({
       id: "claude-opus-4-8",
       params: [
@@ -6961,6 +6961,13 @@ describe("Cursor SDK local-agent bridge", () => {
         { id: "effort", value: "high" },
         { id: "fast", value: "false" }
       ]
+    });
+    expect(localAgentSendOptions({
+      ...input,
+      model: "deepseek-v41-flash-1017[reasoning_effort=high]"
+    }).model).toEqual({
+      id: "deepseek-v41-flash-1017",
+      params: [{ id: "reasoning_effort", value: "high" }]
     });
     expect(localAgentSendOptions({
       ...input,

@@ -54,6 +54,58 @@ export function extractRequestEffort(body: unknown): unknown {
     .find((value) => typeof value === "string" && value.trim());
 }
 
+// Prefer catalog-native effort names. GPT Sol exposes `reasoning`; some Claude models only expose `thinking`.
+export function resolveEffortParameter(supportedParameters?: Set<string>): string | undefined {
+  if (!supportedParameters || supportedParameters.size === 0) return undefined;
+  if (supportedParameters.has("reasoning_effort")) return "reasoning_effort";
+  if (supportedParameters.has("effort")) return "effort";
+  if (supportedParameters.has("reasoning")) return "reasoning";
+  if (supportedParameters.has("thinking")) return "thinking";
+  return undefined;
+}
+
+function applyBodyEffort(
+  params: Map<string, string>,
+  bodyEffort: { kind: "missing" | "omit" | "value"; value?: string },
+  effortParameter: string,
+  supportedParameters?: Set<string>
+): void {
+  if (params.has("effort") || params.has("reasoning_effort") || params.has("reasoning") || params.has("thinking")) {
+    return;
+  }
+
+  if (effortParameter === "thinking") {
+    if (bodyEffort.kind === "omit") {
+      params.set("thinking", "false");
+      return;
+    }
+    if (bodyEffort.kind === "value") {
+      params.set("thinking", "true");
+      if (supportedParameters?.has("effort") && bodyEffort.value) {
+        params.set("effort", bodyEffort.value);
+      }
+      if (supportedParameters?.has("reasoning_effort") && bodyEffort.value) {
+        params.set("reasoning_effort", bodyEffort.value);
+      }
+    }
+    return;
+  }
+
+  if (bodyEffort.kind === "value" && bodyEffort.value) {
+    params.set(effortParameter, bodyEffort.value);
+    if (effortParameter !== "thinking" && supportedParameters?.has("thinking")) {
+      params.set("thinking", "true");
+    }
+  } else if (bodyEffort.kind === "omit") {
+    if (effortParameter === "reasoning") {
+      params.set("reasoning", "none");
+    }
+    if (supportedParameters?.has("thinking")) {
+      params.set("thinking", "false");
+    }
+  }
+}
+
 function parameterizedModelId(modelId: string, params: Array<{ id: string; value: string }>): string {
   if (!params.length) return modelId;
   return `${modelId}[${params.map((param) => `${param.id}=${param.value}`).join(",")}]`;
@@ -92,7 +144,7 @@ export function applyCursorModelSelection(
     : {};
   const bodyEffort = normalizeGrokEffort(extractRequestEffort(body));
   const grokFamily = isGrok46Family(modelId);
-  const effortParameter = supportedParameters?.has("reasoning_effort") ? "reasoning_effort" : "effort";
+  const effortParameter = resolveEffortParameter(supportedParameters);
 
   const serviceTier = typeof record.service_tier === "string" ? record.service_tier.trim().toLowerCase() : "";
   const standardFast = typeof record.fast === "boolean"
@@ -112,14 +164,8 @@ export function applyCursorModelSelection(
     } else if (!params.has("effort") && !params.has("reasoning_effort")) {
       params.set("effort", GROK46_DEFAULT_EFFORT);
     }
-  } else if (
-    bodyEffort.kind === "value"
-    && bodyEffort.value
-    && supportedParameters?.has(effortParameter)
-    && !params.has("effort")
-    && !params.has("reasoning_effort")
-  ) {
-    params.set(effortParameter, bodyEffort.value);
+  } else if (bodyEffort.kind !== "missing" && effortParameter) {
+    applyBodyEffort(params, bodyEffort, effortParameter, supportedParameters);
   }
 
   if (standardFast !== undefined && !params.has("fast") && (grokFamily || supportedParameters?.has("fast"))) {
@@ -162,7 +208,7 @@ export function applyCursorModelSelection(
   }
 
   for (const id of explicitParams) {
-    if (id === "reasoning_effort" && effortParameter !== "reasoning_effort") {
+    if (id === "reasoning_effort" && effortParameter === "effort") {
       if (!params.has("effort")) params.set("effort", params.get(id) ?? "");
       params.delete(id);
     }
